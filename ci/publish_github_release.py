@@ -1,6 +1,7 @@
 """Publish only the verified main_release APK; no code/tag synchronization."""
 
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -24,11 +25,53 @@ LEGACY_ASSET_PATTERN = re.compile(r"mopp-development-p([1-9][0-9]*)-([0-9a-f]{64
 LABEL_PREFIX = "mopp-rolling-v1:"
 # Handled by .github/workflows/release-testing.yml on the GitHub default branch.
 DISPATCH_EVENT = "mopp-release-published"
+MARKET_DISPATCH_URL = (
+    "https://api.github.com/repos/aegorsuch/weartak-wearos/actions/workflows/"
+    "publish-market-catalog.yml/dispatches"
+)
 OUTPUT = Path("app/build/outputs/apk/release")
 
 
 class PublishError(Exception):
     pass
+
+
+class NotificationError(PublishError):
+    pass
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def dispatch_market(token, release_token):
+    if not token:
+        raise NotificationError("Missing MARKET_CATALOG_DISPATCH_TOKEN.")
+    if token == release_token:
+        raise NotificationError("MARKET_CATALOG_DISPATCH_TOKEN must differ from MOPP_GITHUB_TOKEN.")
+    request = urllib.request.Request(
+        MARKET_DISPATCH_URL,
+        data=b'{"ref":"main"}',
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "Content-Type": "application/json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "MOPP-GitLab-release",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=15) as response:
+            status = response.status
+    except urllib.error.HTTPError as error:
+        status = error.code
+        error.close()
+    except (OSError, ValueError, http.client.HTTPException):
+        raise NotificationError("Cannot contact the Market workflow dispatch API.") from None
+    if status != 204:
+        raise NotificationError(f"Market workflow dispatch returned HTTP {status}; expected 204.")
 
 
 class SafeRedirect(urllib.request.HTTPRedirectHandler):
@@ -219,7 +262,7 @@ def managed_asset(asset):
     return asset_pipeline(asset) is not None
 
 
-def publish(api, state, apk, digest, version, code):
+def publish(api, state, apk, digest, version, code, *, market_token):
     repository = api.request("GET", "")
     if (repository.get("full_name") != REPO or
             repository.get("archived") is not False or
@@ -311,23 +354,36 @@ def publish(api, state, apk, digest, version, code):
     print(f"Published {title}: version {version} ({code}), SHA256 {digest}")
     # Only a verified build reaches testers. The workflow re-reads the release itself and
     # deduplicates per pipeline, so retrying a failed notification is safe.
+    failures = []
     try:
         api.request("POST", "dispatches", {
             "event_type": DISPATCH_EVENT,
             "client_payload": {"pipeline_id": state["pipeline_id"], "release_id": release_id},
         })
     except PublishError:
-        raise PublishError(
-            "The release is published, but the release-testing notification failed. "
-            "Retry this job; the release and tester checklist are not duplicated."
-        ) from None
+        failures.append("The release-testing notification failed.")
+    try:
+        dispatch_market(market_token, api.token)
+    except NotificationError as error:
+        failures.append(f"The Market refresh notification failed: {error}")
+    if failures:
+        raise NotificationError(
+            "The release is published. " + " ".join(failures)
+            + " Retry this job after fixing notification setup. See ci/README.md."
+        )
 
 
 def main():
     try:
         state = configuration(os.environ)
         apk, digest, version, code = artifact(Path.cwd())
-        publish(GitHub(os.environ["MOPP_GITHUB_TOKEN"]), state, apk, digest, version, code)
+        publish(
+            GitHub(os.environ["MOPP_GITHUB_TOKEN"]), state, apk, digest, version, code,
+            market_token=os.environ.get("MARKET_CATALOG_DISPATCH_TOKEN"),
+        )
+    except NotificationError as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 1
     except (PublishError, OSError, ValueError, KeyError, TypeError, urllib.error.URLError) as error:
         # urllib transport errors can contain signed URLs; do not echo their details.
         message = str(error) if isinstance(error, PublishError) else type(error).__name__
