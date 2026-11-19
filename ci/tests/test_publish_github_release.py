@@ -1,4 +1,6 @@
 import copy
+from contextlib import redirect_stderr
+from email.message import Message
 import hashlib
 import importlib.util
 import io
@@ -10,6 +12,7 @@ from unittest.mock import patch
 import urllib.error
 import urllib.parse
 import urllib.request
+import urllib.response
 
 
 SPEC = importlib.util.spec_from_file_location(
@@ -57,6 +60,7 @@ class FakeGitHub:
     """In-memory GitHub fixture; records writes and never opens a network connection."""
 
     def __init__(self, state=None):
+        self.token = environment()["MOPP_GITHUB_TOKEN"]
         self.calls = []
         self.tag = True
         self.repository = {"full_name": p.REPO, "private": True, "archived": False, "disabled": False}
@@ -109,6 +113,7 @@ class FakeGitHub:
 
     def assets(self, release_id):
         assert release_id == 1
+        self.calls.append(("GET", f"releases/{release_id}/assets", None))
         return copy.deepcopy(self.items)
 
     def download_digest(self, asset_id):
@@ -138,12 +143,26 @@ class PublisherTests(unittest.TestCase):
         }
         self.write_metadata()
         self.state = p.configuration(environment())
+        self.market_token = "mock-market-token"
+        transport = patch.object(urllib.request.HTTPSHandler, "https_open")
+        self.market = transport.start()
+        self.addCleanup(transport.stop)
+        self.market.side_effect = lambda request: self.market_response(request)
+
+    def market_response(self, request, status=204):
+        headers = Message()
+        headers["Location"] = "https://example.invalid/sensitive-location"
+        response = urllib.response.addinfourl(
+            io.BytesIO(b"sensitive-response"), headers, request.full_url, status
+        )
+        response.msg = "sensitive-message"
+        return response
 
     def write_metadata(self):
         (self.root / p.OUTPUT / "output-metadata.json").write_text(json.dumps(self.metadata))
 
     def publish(self, api):
-        p.publish(api, self.state, *p.artifact(self.root))
+        p.publish(api, self.state, *p.artifact(self.root), market_token=self.market_token)
 
     def assert_no_writes(self, api):
         self.assertFalse([c for c in api.calls if c[0] != "GET"])
@@ -186,6 +205,79 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(writes[-1][:2], ("POST", "dispatches"))
         self.assertIn(("DELETE", "releases/assets/9"), [c[:2] for c in writes])
 
+    def test_market_dispatch_follows_release_verification_and_cleanup(self):
+        api = FakeGitHub(dict(self.state, pipeline_iid=11))
+        api.items = [asset(9, 11)]
+
+        def verify_then_respond(request):
+            self.assertEqual([c[:2] for c in api.calls[-6:]], [
+                ("DOWNLOAD", "100"), ("PATCH", "releases/1"), ("GET", "releases/1"),
+                ("GET", "releases/1/assets"), ("DELETE", "releases/assets/9"),
+                ("POST", "dispatches"),
+            ])
+            self.assertEqual(request.full_url,
+                             "https://api.github.com/repos/aegorsuch/weartak-wearos/actions/"
+                             "workflows/publish-market-catalog.yml/dispatches")
+            self.assertEqual(request.get_method(), "POST")
+            self.assertEqual(json.loads(request.data), {"ref": "main"})
+            self.assertEqual(request.get_header("Authorization"), "Bearer mock-market-token")
+            self.assertEqual(request.timeout, 15)
+            return self.market_response(request)
+
+        self.market.side_effect = verify_then_respond
+        self.publish(api)
+        self.market.assert_called_once()
+
+    def test_market_rejects_redirects_other_statuses_and_redacts_transport_errors(self):
+        for status in (200, 202, 302, 307, 308, 403):
+            with self.subTest(status=status):
+                self.market.reset_mock()
+                self.market.side_effect = lambda request: self.market_response(request, status)
+                with self.assertRaisesRegex(p.NotificationError, f"HTTP {status}") as caught:
+                    p.dispatch_market(self.market_token, "mock-token")
+                self.market.assert_called_once()
+                self.assertNotIn("sensitive", str(caught.exception))
+                self.assertNotIn(self.market_token, str(caught.exception))
+        self.market.side_effect = TimeoutError("sensitive")
+        with self.assertRaisesRegex(p.NotificationError, "^Cannot contact the Market workflow dispatch API\\.$"):
+            p.dispatch_market(self.market_token, "mock-token")
+
+    def test_market_failure_leaves_release_published_and_same_pipeline_can_retry(self):
+        api = FakeGitHub()
+        self.market.side_effect = lambda request: self.market_response(request, 403)
+        with self.assertRaisesRegex(p.NotificationError, "release is published.*Market refresh.*403"):
+            self.publish(api)
+        self.assertFalse(api.release["draft"])
+        self.assertEqual(len(api.dispatches), 1)
+        api.calls.clear()
+        self.market.side_effect = lambda request: self.market_response(request)
+        self.publish(api)
+        self.assertEqual(self.market.call_count, 2)
+        self.assertEqual(len(api.items), 1)
+        self.assertIn(("DOWNLOAD", "100", None), api.calls)
+        self.assertFalse(any(c[0] == "POST" and c[1] != "dispatches" for c in api.calls))
+
+    def test_missing_or_reused_market_token_is_a_post_publish_job_failure(self):
+        for token in (None, environment()["MOPP_GITHUB_TOKEN"]):
+            with self.subTest(token=token):
+                api = FakeGitHub()
+                env = environment()
+                if token is not None:
+                    env["MARKET_CATALOG_DISPATCH_TOKEN"] = token
+                stderr = io.StringIO()
+                with (patch.dict(p.os.environ, env, clear=True),
+                      patch.object(p.Path, "cwd", return_value=self.root),
+                      patch.object(p, "GitHub", return_value=api) as github,
+                      redirect_stderr(stderr)):
+                    self.assertEqual(p.main(), 1)
+                github.assert_called_once_with(env["MOPP_GITHUB_TOKEN"])
+                self.assertFalse(api.release["draft"])
+                self.assertEqual(len(api.dispatches), 1)
+                self.assertIn("The release is published.", stderr.getvalue())
+                self.assertIn("MARKET_CATALOG_DISPATCH_TOKEN", stderr.getvalue())
+                self.assertNotIn(env["MOPP_GITHUB_TOKEN"], stderr.getvalue())
+        self.market.assert_not_called()
+
     def test_unverified_or_skipped_release_does_not_notify_testers(self):
         api = FakeGitHub()
         api.bad_download = True
@@ -195,6 +287,7 @@ class PublisherTests(unittest.TestCase):
         newer = FakeGitHub(self.state | {"pipeline_iid": 13, "pipeline_id": "457"})
         self.publish(newer)
         self.assertEqual(newer.dispatches, [])
+        self.market.assert_not_called()
 
     def test_notification_failure_is_reported_and_retry_notifies_once(self):
         api = FakeGitHub()
@@ -202,6 +295,7 @@ class PublisherTests(unittest.TestCase):
         with self.assertRaisesRegex(p.PublishError, "release-testing notification failed"):
             self.publish(api)
         self.assertFalse(api.release["draft"])
+        self.market.assert_called_once()
         api.fail = None
         self.publish(api)
         self.assertEqual(len(api.dispatches), 1)
@@ -246,6 +340,7 @@ class PublisherTests(unittest.TestCase):
             with self.assertRaises(p.PublishError):
                 self.publish(api)
             self.assert_no_writes(api)
+        self.market.assert_not_called()
 
     def test_missing_anchor_does_not_create_tag_or_release(self):
         api = FakeGitHub()
@@ -330,6 +425,7 @@ class PublisherTests(unittest.TestCase):
         with self.assertRaisesRegex(p.PublishError, "could not be verified"):
             self.publish(api)
         self.assertFalse(any(c[0] == "DELETE" for c in api.calls))
+        self.market.assert_not_called()
 
     def test_upload_metadata_update_or_confirmation_failure_preserves_old_asset(self):
         for method, prefix in (("POST", "releases/1/assets?"),
@@ -358,6 +454,7 @@ class PublisherTests(unittest.TestCase):
         with self.assertRaises(p.PublishError):
             self.publish(api)
         self.assertEqual(len(api.items), 2)
+        self.market.assert_not_called()
         api.fail = None
         self.publish(api)
         self.assertEqual(len(api.items), 1)
@@ -399,8 +496,9 @@ class PublisherTests(unittest.TestCase):
             self.metadata[key] = value
             self.write_metadata()
             with self.assertRaises(p.PublishError):
-                p.artifact(self.root)
+                self.publish(FakeGitHub())
             self.metadata = original
+        self.market.assert_not_called()
         self.metadata["elements"][0]["outputFile"] = "unrelated.apk"
         self.write_metadata()
         with self.assertRaises(p.PublishError):

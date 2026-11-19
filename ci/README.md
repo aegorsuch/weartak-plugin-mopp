@@ -99,10 +99,27 @@ Safety rules (identical to WearOS, see `ci/publish_github_release.py`):
 6. Confirm host migration acceptance before merging workflow activation. This
    workflow does not install on watches. `RELEASE_TESTER` must name an existing
    GitHub collaborator for the post-publication checklist assignment.
+7. [Create a separate fine-grained GitHub token](https://github.com/settings/personal-access-tokens/new)
+   scoped only to `aegorsuch/weartak-wearos`, with **Actions: read and write**. Add it
+   as GitLab variable `MARKET_CATALOG_DISPATCH_TOKEN` (protected, masked, hidden,
+   no expansion). Do not reuse or broaden `MOPP_GITHUB_TOKEN`.
 
 The fixed GitHub anchor was absent when the workflow was added. Creating it and
 configuring any missing token requires owner-approved setup; CI fails explicitly
 instead of minting credentials, moving tags, or publishing an unsigned fallback.
+
+### WearTAK Market refresh
+
+After verifying the published stable release and removing older publisher-owned APKs,
+`publish_github_main` dispatches `publish-market-catalog.yml` on `aegorsuch/weartak-wearos`
+at `main`. The destination workflow must support `workflow_dispatch`; its hourly
+schedule remains the fallback. Skipped, stale, and failed publications do not dispatch.
+
+A missing token or dispatch failure fails the publish job's notification step, not
+the release: the verified APK stays published. Fix the setup and retry the same GitLab
+job; it verifies the existing APK again before redispatching, unless a newer pipeline
+already owns the rolling release. If GitHub accepted a request but the response was
+lost, a retry can queue another catalog refresh.
 
 ## Release testing
 
