@@ -7,6 +7,7 @@
     <queries>
         <package android:name="com.aitech.weartak_civ" />
         <package android:name="com.aitech.weartak_civ.dev" />
+        <package android:name="com.weartak.wearos" />
     </queries>
     <application
         android:allowBackup="false"
