@@ -55,8 +55,12 @@ WearTAK host network requirements are not specified in this repository.
 A Wear OS watch is required by the manifest's `android.hardware.type.watch`
 feature. The plugin requires Android API 30 or later and a matching WearTAK host
 with the typed MOPP capability described under [Compatibility gate](#compatibility-gate).
-Release WearTAK requires matching production signing; debug builds work only
-with WearTAK `.dev`, as documented in [CI/CD and releases](ci/README.md).
+Supported host package IDs are `com.weartak.wearos`, `com.aitech.weartak_civ`,
+and `com.aitech.weartak_civ.dev`. Host and plugin must satisfy Android's
+signature checks. A Play-distributed host signed with a different certificate
+cannot bind this plugin; verify its app-signing certificate before deployment.
+Debug builds require a matching debug-signed host, as documented in
+[CI/CD and releases](ci/README.md).
 Development tooling is listed under [Compilation](#compilation).
 
 ## Equipment Supported

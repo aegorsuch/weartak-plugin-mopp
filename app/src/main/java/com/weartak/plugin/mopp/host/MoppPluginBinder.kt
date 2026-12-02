@@ -198,6 +198,10 @@ class MoppPluginBinder(
 
     companion object {
         private const val TAG = "MoppPlugin"
-        val HOST_PACKAGES = setOf("com.aitech.weartak_civ", "com.aitech.weartak_civ.dev")
+        val HOST_PACKAGES = setOf(
+            "com.aitech.weartak_civ",
+            "com.aitech.weartak_civ.dev",
+            "com.weartak.wearos",
+        )
     }
 }

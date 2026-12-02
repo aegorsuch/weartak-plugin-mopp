@@ -234,6 +234,50 @@ class MoppPluginTest {
         assertThrows(SecurityException::class.java) { binder().pluginInfo }
     }
 
+    @Test fun supportedHostsWithMatchingSignatureCanInitialize() {
+        val signature = Signature("0123456789abcdef")
+        listOf(
+            "com.aitech.weartak_civ",
+            "com.aitech.weartak_civ.dev",
+            "com.weartak.wearos",
+        ).forEachIndexed { index, name ->
+            val uid = hostUid + index
+            installPackage(name, uid, signature)
+            ShadowBinder.setCallingUid(uid)
+            val plugin = binder()
+            assertEquals("MOPP", plugin.pluginInfo.displayName)
+            plugin.initializePluginV2(PluginInitParcel(name, uid, BuildConfig.APPLICATION_ID, Bundle()), null, null)
+            assertEquals(name, MoppRuntime.hostPackage)
+            MoppRuntime.detach()
+        }
+    }
+
+    @Test fun renamedHostWithWrongSignatureIsRejected() {
+        val renamedHost = "com.weartak.wearos"
+        installPackage(renamedHost, hostUid + 1, Signature("abcdef0123456789"))
+        ShadowBinder.setCallingUid(hostUid + 1)
+        val plugin = binder()
+        assertThrows(SecurityException::class.java) { plugin.pluginInfo }
+        assertThrows(SecurityException::class.java) {
+            plugin.initializePluginV2(
+                PluginInitParcel(renamedHost, hostUid + 1, BuildConfig.APPLICATION_ID, Bundle()), null, null,
+            )
+        }
+        assertNull(MoppRuntime.hostPackage)
+    }
+
+    @Test fun renamedHostCannotClaimAnotherHostIdentity() {
+        val renamedHost = "com.weartak.wearos"
+        installPackage(renamedHost, hostUid + 1, Signature("0123456789abcdef"))
+        ShadowBinder.setCallingUid(hostUid + 1)
+        assertThrows(IllegalArgumentException::class.java) {
+            binder().initializePluginV2(
+                PluginInitParcel(hostPackage, hostUid + 1, BuildConfig.APPLICATION_ID, Bundle()), null, null,
+            )
+        }
+        assertNull(MoppRuntime.hostPackage)
+    }
+
     @Test fun unbindRevokesOldBinderAndClearsLiveRuntime() {
         val controller = Robolectric.buildService(MoppPluginService::class.java).create()
         val service = controller.get()
