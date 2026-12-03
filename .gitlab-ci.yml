@@ -13,6 +13,13 @@ variables:
   KUBERNETES_MEMORY_LIMIT: "8Gi"
   GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle"
 
+cache:
+  key: "weartak-plugin-gradle-protected"
+  paths:
+    - .gradle/wrapper/
+    - .gradle/caches/
+  policy: pull-push
+
 stages:
   - test
   - build
@@ -103,7 +110,7 @@ unit_tests:
     - scripts/fetch-sdk.sh
 
   script:
-    - ./gradlew --no-daemon clean :app:assembleRelease
+    - ./gradlew --no-daemon :app:assembleRelease
     # Verify the APK is signed with the WearTAK Android production certificate.
     - |
       set -eu
