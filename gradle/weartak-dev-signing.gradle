@@ -1,0 +1,44 @@
+import java.security.KeyStore
+import java.security.MessageDigest
+
+def storePath = System.getenv("WEARTAK_DEV_KEYSTORE_FILE")
+def storePasswordValue = System.getenv("WEARTAK_DEV_STORE_PASSWORD")
+def aliasValue = System.getenv("WEARTAK_DEV_KEY_ALIAS")
+def keyPasswordValue = System.getenv("WEARTAK_DEV_KEY_PASSWORD")
+def expectedSigner = "a3ed63aa088d53fcd0b5e3f2dabeda4cf06775bbaa0b5d29e4d4a286a16d4830"
+def configured = storePath && storePasswordValue && aliasValue && keyPasswordValue
+
+if (configured) {
+    android {
+        signingConfigs {
+            weartakDev {
+                storeFile new File(storePath)
+                storePassword storePasswordValue
+                keyAlias aliasValue
+                keyPassword keyPasswordValue
+            }
+        }
+        buildTypes {
+            dev {
+                signingConfig signingConfigs.weartakDev
+            }
+        }
+    }
+}
+
+tasks.matching { it.name == "packageDev" }.configureEach {
+    doFirst {
+        if (!configured) {
+            throw new GradleException("Dev build requires the dedicated WearTAK Dev signing configuration. See ci/DEV.md.")
+        }
+        def store = KeyStore.getInstance(new File(storePath), storePasswordValue.toCharArray())
+        def certificate = store.getCertificate(aliasValue)
+        if (certificate == null) {
+            throw new GradleException("WearTAK Dev signing certificate is missing.")
+        }
+        def digest = MessageDigest.getInstance("SHA-256").digest(certificate.encoded).encodeHex().toString()
+        if (digest != expectedSigner) {
+            throw new GradleException("WearTAK Dev signer mismatch; refusing to build.")
+        }
+    }
+}

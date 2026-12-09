@@ -1,0 +1,13 @@
+{
+  "license": "GPL-3.0-or-later (original SDK code)",
+  "sourceRepository": "https://github.com/aegorsuch/weartak-plugin-sdk",
+  "sourceRevision": "e2ee52402cf5738e86e43c3f6f1ce1594bd6e5ec",
+  "sourceTree": "19874cd3b54bb080b037a7392aa1bd15f760daa6",
+  "sourceArchiveSha256": "9fb3a9efe29af3aabfdb28c0a9d673865b7eb4587b66f89b7916ec4ff61a3b45",
+  "licenseDeclarationRevision": "5d872045d331a3c807a117dc4301dba78456af6f",
+  "sourceOverlay": null,
+  "artifactFilename": "weartak-plugin-sdk-release.aar",
+  "artifactSha256": "bd69781da7b6efe2aa3da1617953815a55b225b47eb5c2fa6f2c17ae055b4363",
+  "nativeSourceRevision": "8a05a22af450d589ef911d772a001a49dcb05b71",
+  "nativeSourceArchiveSha256": "7ac132cd236b81ac4430c117db95c4d5e5c1ded1c01b6222cbd22b1eb75535fd"
+}

@@ -37,7 +37,8 @@ import java.util.concurrent.TimeUnit
 class MoppPluginTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val hostUid = 12345
-    private val hostPackage = "com.aitech.weartak_civ"
+    private val hostPackage = if (BuildConfig.DEV_BUILD) "com.weartak.wearos.dev" else "com.aitech.weartak_civ"
+    private val displayName = if (BuildConfig.DEV_BUILD) "MOPP Dev" else "MOPP"
 
     @Before fun preparePackages() {
         val signature = Signature("0123456789abcdef")
@@ -236,16 +237,16 @@ class MoppPluginTest {
 
     @Test fun supportedHostsWithMatchingSignatureCanInitialize() {
         val signature = Signature("0123456789abcdef")
-        listOf(
+        (if (BuildConfig.DEV_BUILD) listOf("com.weartak.wearos.dev") else listOf(
             "com.aitech.weartak_civ",
             "com.aitech.weartak_civ.dev",
             "com.weartak.wearos",
-        ).forEachIndexed { index, name ->
+        )).forEachIndexed { index, name ->
             val uid = hostUid + index
             installPackage(name, uid, signature)
             ShadowBinder.setCallingUid(uid)
             val plugin = binder()
-            assertEquals("MOPP", plugin.pluginInfo.displayName)
+            assertEquals(displayName, plugin.pluginInfo.displayName)
             plugin.initializePluginV2(PluginInitParcel(name, uid, BuildConfig.APPLICATION_ID, Bundle()), null, null)
             assertEquals(name, MoppRuntime.hostPackage)
             MoppRuntime.detach()
@@ -253,7 +254,7 @@ class MoppPluginTest {
     }
 
     @Test fun renamedHostWithWrongSignatureIsRejected() {
-        val renamedHost = "com.weartak.wearos"
+        val renamedHost = if (BuildConfig.DEV_BUILD) "com.weartak.wearos.dev" else "com.weartak.wearos"
         installPackage(renamedHost, hostUid + 1, Signature("abcdef0123456789"))
         ShadowBinder.setCallingUid(hostUid + 1)
         val plugin = binder()
@@ -267,12 +268,12 @@ class MoppPluginTest {
     }
 
     @Test fun renamedHostCannotClaimAnotherHostIdentity() {
-        val renamedHost = "com.weartak.wearos"
+        val renamedHost = if (BuildConfig.DEV_BUILD) "com.weartak.wearos.dev" else "com.weartak.wearos"
         installPackage(renamedHost, hostUid + 1, Signature("0123456789abcdef"))
         ShadowBinder.setCallingUid(hostUid + 1)
         assertThrows(IllegalArgumentException::class.java) {
             binder().initializePluginV2(
-                PluginInitParcel(hostPackage, hostUid + 1, BuildConfig.APPLICATION_ID, Bundle()), null, null,
+                PluginInitParcel("other.package", hostUid + 1, BuildConfig.APPLICATION_ID, Bundle()), null, null,
             )
         }
         assertNull(MoppRuntime.hostPackage)
@@ -291,7 +292,7 @@ class MoppPluginTest {
             assertThrows(SecurityException::class.java) { first.startPlugin() }
             val next = service.onBind(intent) as MoppPluginBinder
             assertNotSame(first, next)
-            assertEquals("MOPP", next.pluginInfo.displayName)
+            assertEquals(displayName, next.pluginInfo.displayName)
             assertThrows(SecurityException::class.java) { first.initializePluginV2(init(), null, null) }
         } finally {
             controller.destroy()
@@ -307,5 +308,22 @@ class MoppPluginTest {
         assertEquals(Availability.DISCONNECTED, MoppRuntime.editor.state.value.availability)
         binder.shutdownPlugin()
         assertThrows(SecurityException::class.java) { binder.startPlugin() }
+    }
+
+    @Test fun otherLaneHostsAreRejectedEvenWithMatchingSignature() {
+        val otherHosts = if (BuildConfig.DEV_BUILD) listOf(
+            "com.weartak.wearos", "com.aitech.weartak_civ", "com.aitech.weartak_civ.dev",
+        ) else listOf("com.weartak.wearos.dev")
+        otherHosts.forEachIndexed { index, name ->
+            val uid = hostUid + 10 + index
+            installPackage(name, uid, Signature("0123456789abcdef"))
+            ShadowBinder.setCallingUid(uid)
+            val plugin = binder()
+            assertThrows(SecurityException::class.java) { plugin.pluginInfo }
+            assertThrows(SecurityException::class.java) {
+                plugin.initializePluginV2(PluginInitParcel(name, uid, BuildConfig.APPLICATION_ID, Bundle()), null, null)
+            }
+            assertNull(MoppRuntime.hostPackage)
+        }
     }
 }
