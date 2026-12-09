@@ -101,6 +101,26 @@ class MoppPluginTest {
         }
     }
 
+    @Test fun missingTypedCapabilityBlocksEveryPpeOperation() {
+        var reads = 0
+        val control = MoppControlStub().apply { beforeRead = { reads++ } }
+        binder().initializePluginV2(
+            init(Bundle().apply { putBinder("moppPpeControlV1", control) }),
+            null, null,
+        )
+
+        assertEquals(Availability.UPDATE_WEARTAK, MoppRuntime.editor.state.value.availability)
+        MoppRuntime.editor.read()
+        MoppRuntime.editor.save(com.weartak.plugin.mopp.Posture.MOPP4)
+        MoppRuntime.editor.setEnabled(false)
+
+        assertEquals(0, reads)
+        assertNull(control.lastSave)
+        assertNull(control.lastEnable)
+        assertFalse(MoppRuntime.editor.state.value.canToggle)
+        assertFalse(MoppRuntime.editor.state.value.canSelect)
+    }
+
     @Test fun wrongBinderDescriptorCannotPretendTypedAdapterExists() {
         binder().initializePluginV2(
             init(Bundle().apply {
@@ -132,11 +152,13 @@ class MoppPluginTest {
         assertNull(control.lastSave)
     }
 
-    @Test fun legacyInitDoesNotAttachOrAdvanceLifecycle() {
+    @Test fun legacyInitRequiresHostUpdateWithoutAttachingOrAdvancingLifecycle() {
         val binder = binder()
         binder.initializePlugin(init(), null)
         assertEquals(PluginLifecycleState.BOUND, binder.status.state)
-        assertEquals(Availability.DISCONNECTED, MoppRuntime.editor.state.value.availability)
+        assertEquals(Availability.UPDATE_WEARTAK, MoppRuntime.editor.state.value.availability)
+        assertFalse(MoppRuntime.editor.state.value.canToggle)
+        assertFalse(MoppRuntime.editor.state.value.canSelect)
     }
 
     @Test fun v3InitUsesSameTypedCapabilityWithoutRequestingPcm() {

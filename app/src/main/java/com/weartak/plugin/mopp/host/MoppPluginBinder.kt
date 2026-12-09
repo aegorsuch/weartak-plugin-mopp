@@ -83,7 +83,16 @@ class MoppPluginBinder(
 
     override fun initializePlugin(init: PluginInitParcel?, pluginControl: IWearTakPluginControl?) {
         authorize()
-        // Legacy initializer is deliberately inert, matching the SDK v2 startup convention.
+        val callerUid = Binder.getCallingUid()
+        val hostPackage = init?.takeIf {
+            it.hostUid == callerUid &&
+                it.pluginIdExpected == BuildConfig.APPLICATION_ID &&
+                it.hostPackageName in HOST_PACKAGES &&
+                it.hostPackageName in context.packageManager.getPackagesForUid(callerUid).orEmpty() &&
+                context.packageManager.checkSignatures(context.packageName, it.hostPackageName) ==
+                    PackageManager.SIGNATURE_MATCH
+        }?.hostPackageName
+        MoppRuntime.requireHostUpdate(hostPackage)
     }
 
     @Synchronized
