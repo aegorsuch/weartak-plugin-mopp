@@ -69,6 +69,23 @@ class MoppPluginTest {
         return MoppPluginBinder(context, lifecycle)
     }
 
+    private fun assertPpeOperationsBlocked(extras: Bundle, control: MoppControlStub? = null) {
+        var reads = 0
+        control?.beforeRead = { reads++ }
+        binder().initializePluginV2(init(extras), null, null)
+
+        assertEquals(Availability.UPDATE_WEARTAK, MoppRuntime.editor.state.value.availability)
+        MoppRuntime.editor.read()
+        MoppRuntime.editor.save(com.weartak.plugin.mopp.Posture.MOPP4)
+        MoppRuntime.editor.setEnabled(false)
+
+        assertEquals(0, reads)
+        assertNull(control?.lastSave)
+        assertNull(control?.lastEnable)
+        assertFalse(MoppRuntime.editor.state.value.canToggle)
+        assertFalse(MoppRuntime.editor.state.value.canSelect)
+    }
+
     private fun init(extras: Bundle = Bundle()) =
         PluginInitParcel(hostPackage, hostUid, BuildConfig.APPLICATION_ID, extras)
 
@@ -102,23 +119,24 @@ class MoppPluginTest {
     }
 
     @Test fun missingTypedCapabilityBlocksEveryPpeOperation() {
-        var reads = 0
-        val control = MoppControlStub().apply { beforeRead = { reads++ } }
-        binder().initializePluginV2(
-            init(Bundle().apply { putBinder("moppPpeControlV1", control) }),
-            null, null,
+        val missingFlagControl = MoppControlStub()
+        assertPpeOperationsBlocked(
+            Bundle().apply { putBinder("moppPpeControlV1", missingFlagControl) },
+            missingFlagControl,
         )
+        assertPpeOperationsBlocked(Bundle().apply { putBoolean("moppPpeV1", true) })
 
-        assertEquals(Availability.UPDATE_WEARTAK, MoppRuntime.editor.state.value.availability)
-        MoppRuntime.editor.read()
-        MoppRuntime.editor.save(com.weartak.plugin.mopp.Posture.MOPP4)
-        MoppRuntime.editor.setEnabled(false)
-
-        assertEquals(0, reads)
-        assertNull(control.lastSave)
-        assertNull(control.lastEnable)
-        assertFalse(MoppRuntime.editor.state.value.canToggle)
-        assertFalse(MoppRuntime.editor.state.value.canSelect)
+        val wrongDescriptorControl = MoppControlStub()
+        val wrongDescriptorBinder = object : IBinder by wrongDescriptorControl {
+            override fun getInterfaceDescriptor() = "unsupported.mopp.control"
+        }
+        assertPpeOperationsBlocked(
+            Bundle().apply {
+                putBoolean("moppPpeV1", true)
+                putBinder("moppPpeControlV1", wrongDescriptorBinder)
+            },
+            wrongDescriptorControl,
+        )
     }
 
     @Test fun wrongBinderDescriptorCannotPretendTypedAdapterExists() {
