@@ -91,6 +91,17 @@ android {
     }
 }
 
+androidComponents {
+    if (System.getenv("CI_PIPELINE_IID") == null) {
+        val localDevVersionCode = checkNotNull(android.defaultConfig.versionCode) + 1
+        onVariants(selector().withBuildType("dev")) { variant ->
+            variant.outputs.forEach { output ->
+                output.versionCode.set(localDevVersionCode)
+            }
+        }
+    }
+}
+
 apply(from = rootProject.file("gradle/weartak-sideload-debug.gradle"))
 apply(from = rootProject.file("gradle/weartak-sideload-production.gradle"))
 apply(from = rootProject.file("gradle/weartak-dev-signing.gradle"))
