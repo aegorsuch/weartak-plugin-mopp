@@ -182,6 +182,7 @@ private val EditorMessage.resource: Int
         EditorMessage.CONFLICT -> R.string.error_conflict
         EditorMessage.INVALID -> R.string.error_invalid
         EditorMessage.DENIED -> R.string.error_denied
+        EditorMessage.NOT_READY -> R.string.error_not_ready
         EditorMessage.PERSISTENCE -> R.string.error_persistence
         EditorMessage.TRANSPORT -> R.string.error_transport
         EditorMessage.UNCONFIRMED -> R.string.error_unconfirmed

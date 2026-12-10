@@ -208,16 +208,37 @@ class MoppEditorTest {
         assertNull(editor.state.value.draft)
     }
 
-    @Test fun revokedAndInactiveResultsClearAuthoritativeState() {
-        for (code in listOf(ResultCode.UNAUTHORIZED, ResultCode.INACTIVE_SESSION)) {
-            val (editor, host) = connected()
-            host.saveFailure = code
-            editor.save(Posture.MOPP4)
-            assertEquals(Availability.DISCONNECTED, editor.state.value.availability)
-            assertEquals(EditorMessage.DENIED, editor.state.value.message)
-            assertNull(editor.state.value.saved)
-            assertFalse(editor.state.value.canSelect)
-        }
+    @Test fun revokedResultClearsAuthoritativeState() {
+        val (editor, host) = connected()
+        host.saveFailure = ResultCode.UNAUTHORIZED
+        editor.save(Posture.MOPP4)
+        assertEquals(Availability.DISCONNECTED, editor.state.value.availability)
+        assertEquals(EditorMessage.DENIED, editor.state.value.message)
+        assertNull(editor.state.value.saved)
+        assertFalse(editor.state.value.canSelect)
+    }
+
+    @Test fun earlyInactiveMutationKeepsBindingAndRequiresFreshReadAndExplicitRetry() {
+        val (editor, host) = connected()
+        host.saveFailure = ResultCode.INACTIVE_SESSION
+        editor.save(Posture.MOPP4)
+        assertEquals(Availability.READY, editor.state.value.availability)
+        assertEquals(EditorMessage.NOT_READY, editor.state.value.message)
+        assertNull(editor.state.value.saved)
+        assertFalse(editor.state.value.canSelect)
+        editor.save(Posture.MOPP4)
+        assertEquals(1, host.saves)
+        host.saveFailure = null
+        editor.cancelDraft()
+        editor.read()
+        assertEquals(Posture.MOPP2, editor.state.value.saved!!.selection)
+        assertTrue(editor.state.value.canSelect)
+        assertEquals(EditorMessage.NOT_READY, editor.state.value.message)
+        assertEquals(1, host.saves)
+        editor.save(Posture.MOPP4)
+        assertEquals(2, host.saves)
+        assertEquals(Posture.MOPP4, editor.state.value.saved!!.selection)
+        assertEquals(EditorMessage.SAVED, editor.state.value.message)
     }
 
     @Test fun rejectedSaveDoesNotClearDraftAndRequiresFreshRead() {

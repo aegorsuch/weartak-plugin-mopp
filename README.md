@@ -122,6 +122,9 @@ MOPP 0 through 4, and a never-saved selection is distinct from all six choices.
 - A same-value tap is still a commit; never synthesize a timestamp.
 - Use host revisions and mutation IDs. A lost reply blocks changes until a read;
   it never automatically replays the operation.
+- If a selection is rejected while WearTAK is starting, reopen MOPP to read
+  again, then explicitly retry. A successful read alone does not confirm that
+  the host has finished starting.
 - Disable/unload/uninstall must revoke the live host contribution while retaining
   the host's saved selection and saved time.
 - New bindings start without cached selections or drafts. Stale in-flight replies
