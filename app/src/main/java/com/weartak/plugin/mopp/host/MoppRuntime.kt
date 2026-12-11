@@ -58,6 +58,13 @@ object MoppRuntime {
     }
 
     @Synchronized
+    fun requireHostUpdate(hostPackageName: String?) {
+        detach()
+        hostPackage = hostPackageName
+        editor.disconnect(Availability.UPDATE_WEARTAK)
+    }
+
+    @Synchronized
     fun detach() {
         val recipient = deathRecipient
         if (recipient != null) controlBinder?.unlinkToDeath(recipient, 0)

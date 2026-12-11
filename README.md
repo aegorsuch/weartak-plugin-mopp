@@ -35,7 +35,14 @@ production-signed APKs with verified signer and SHA-256; GitHub publication then
 runs automatically, matching other plugins. Activation must wait for coordinated
 host acceptance. Actual MOPP UI belongs to this
 plugin; the host retains storage and status projection.
-Do not install against a host that lacks the matching typed capability.
+Do not install the production plugin against a host that lacks the matching
+typed capability.
+
+**Dev build 5.9.0-dev (591):** Older Dev hosts can install MOPP; PPE remains
+disabled until WearTAK supports the typed capability. Legacy initialization shows
+**Update WearTAK**. Version 591 enables updates from 590. See the
+[Dev prerelease](https://github.com/aegorsuch/weartak-plugin-mopp/releases/tag/dev-5.9.0-7c5d0df).
+Legacy-host message rendering has not been verified on a device.
 
 ## Point of Contacts
 
@@ -157,7 +164,8 @@ every operation.
 shared generated `IMoppPpeControlV1` interface: `read`, `save` and `setEnabled`,
 with typed `MoppPpeResultParcel` / `MoppPpeStateParcel` results.
 
-Missing capability or a mismatched descriptor shows **Update WearTAK**. The plugin
+Missing capability, a mismatched descriptor or legacy initialization shows
+**Update WearTAK** and prevents PPE reads and writes. The plugin
 links Binder death, validates typed results and reads authoritative state before
 allowing selection changes. Remote failures require reconciliation; no automatic replay.
 The adapter never manually encodes Binder transactions or invokes raw CoT APIs.

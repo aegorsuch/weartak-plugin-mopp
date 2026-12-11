@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Dev host owns its permission; never redeclare the production permission. -->
+    <permission android:name="com.weartak.plugin.permission.BIND_PLUGIN" tools:node="remove" />
+    <queries>
+        <package android:name="com.aitech.weartak_civ" tools:node="remove" />
+        <package android:name="com.aitech.weartak_civ.dev" tools:node="remove" />
+        <package android:name="com.weartak.wearos" tools:node="remove" />
+        <package android:name="com.weartak.wearos.dev" />
+    </queries>
+</manifest>
