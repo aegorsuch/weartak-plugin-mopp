@@ -6,6 +6,7 @@ import android.os.Binder
 import android.os.Bundle
 import android.util.Log
 import com.weartak.plugin.mopp.BuildConfig
+import com.weartak.plugin.mopp.R
 import com.weartak.plugin.sdk.WearTakPluginContract
 import com.weartak.plugin.sdk.aidl.IWearTakHostCallback
 import com.weartak.plugin.sdk.aidl.IWearTakPlugin
@@ -54,7 +55,7 @@ class MoppPluginBinder(
         authorize()
         return PluginInfoParcel(
             pluginId = BuildConfig.APPLICATION_ID,
-            displayName = "MOPP",
+            displayName = context.getString(R.string.app_name),
             versionName = BuildConfig.VERSION_NAME,
             packageName = BuildConfig.APPLICATION_ID,
             description = "Host-backed protective posture editor",
@@ -82,7 +83,16 @@ class MoppPluginBinder(
 
     override fun initializePlugin(init: PluginInitParcel?, pluginControl: IWearTakPluginControl?) {
         authorize()
-        // Legacy initializer is deliberately inert, matching the SDK v2 startup convention.
+        val callerUid = Binder.getCallingUid()
+        val hostPackage = init?.takeIf {
+            it.hostUid == callerUid &&
+                it.pluginIdExpected == BuildConfig.APPLICATION_ID &&
+                it.hostPackageName in HOST_PACKAGES &&
+                it.hostPackageName in context.packageManager.getPackagesForUid(callerUid).orEmpty() &&
+                context.packageManager.checkSignatures(context.packageName, it.hostPackageName) ==
+                    PackageManager.SIGNATURE_MATCH
+        }?.hostPackageName
+        MoppRuntime.requireHostUpdate(hostPackage)
     }
 
     @Synchronized
@@ -143,7 +153,7 @@ class MoppPluginBinder(
 
     override fun getSettingsSchema(): SettingsSchemaParcel {
         authorize()
-        return SettingsSchemaParcel(title = "MOPP", fields = emptyList())
+        return SettingsSchemaParcel(title = context.getString(R.string.app_name), fields = emptyList())
     }
 
     override fun getSettingsValues(): Bundle {
@@ -198,7 +208,7 @@ class MoppPluginBinder(
 
     companion object {
         private const val TAG = "MoppPlugin"
-        val HOST_PACKAGES = setOf(
+        val HOST_PACKAGES = if (BuildConfig.DEV_BUILD) setOf("com.weartak.wearos.dev") else setOf(
             "com.aitech.weartak_civ",
             "com.aitech.weartak_civ.dev",
             "com.weartak.wearos",

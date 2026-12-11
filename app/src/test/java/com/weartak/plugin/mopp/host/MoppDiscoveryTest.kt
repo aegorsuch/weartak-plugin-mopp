@@ -20,8 +20,9 @@ import org.robolectric.annotation.Config
 class MoppDiscoveryTest {
     @Test fun pluginMenuDiscoveryExposesServiceAndExternalActivity() {
         val context = RuntimeEnvironment.getApplication()
-        assertEquals("MOPP", context.getString(R.string.app_name))
-        assertEquals("MOPP", context.applicationInfo.loadLabel(context.packageManager).toString())
+        val pluginName = if (BuildConfig.DEV_BUILD) "MOPP Dev" else "MOPP"
+        assertEquals(pluginName, context.getString(R.string.app_name))
+        assertEquals(pluginName, context.applicationInfo.loadLabel(context.packageManager).toString())
         assertEquals(R.mipmap.mopp_launcher, context.applicationInfo.icon)
         val services = context.packageManager.queryIntentServices(
             Intent("com.weartak.plugin.action.PLUGIN_SERVICE")
@@ -32,15 +33,36 @@ class MoppDiscoveryTest {
         assertEquals(1, services.size)
         val service = services.single().serviceInfo
         assertEquals(MoppPluginService::class.java.name, service.name)
-        assertEquals("MOPP", service.loadLabel(context.packageManager).toString())
+        assertEquals(pluginName, service.loadLabel(context.packageManager).toString())
         assertTrue(service.exported)
-        assertEquals("com.weartak.plugin.permission.BIND_PLUGIN", service.permission)
-        assertEquals("Protective posture", service.metaData.getString("com.weartak.plugin.MENU_SUBTITLE"))
+        assertEquals(
+            if (BuildConfig.DEV_BUILD) "com.weartak.wearos.dev.permission.BIND_PLUGIN"
+            else "com.weartak.plugin.permission.BIND_PLUGIN",
+            service.permission,
+        )
+        assertEquals(
+            if (BuildConfig.DEV_BUILD) "Protective posture (Dev)" else "Protective posture",
+            service.metaData.getString("com.weartak.plugin.MENU_SUBTITLE"),
+        )
         val launcher = context.packageManager.getLaunchIntentForPackage(BuildConfig.APPLICATION_ID)
         assertNotNull(launcher)
         assertEquals("com.weartak.plugin.mopp.MoppActivity", launcher!!.component!!.className)
         val activity = context.packageManager.getActivityInfo(launcher.component!!, 0)
-        assertEquals("WearTAK Plugin MOPP", activity.loadLabel(context.packageManager).toString())
+        assertEquals("WearTAK Plugin $pluginName", activity.loadLabel(context.packageManager).toString())
+    }
+
+    @Test fun devDoesNotOwnOrRequestProductionBindPermission() {
+        if (!BuildConfig.DEV_BUILD) return
+        val context = RuntimeEnvironment.getApplication()
+        assertEquals("com.weartak.plugin.mopp.dev", context.packageName)
+        val info = context.packageManager.getPackageInfo(
+            context.packageName, PackageManager.GET_PERMISSIONS,
+        )
+        assertTrue(info.permissions.orEmpty().none {
+            it.name == "com.weartak.plugin.permission.BIND_PLUGIN" ||
+                it.name == "com.weartak.wearos.dev.permission.BIND_PLUGIN"
+        })
+        assertFalse(info.requestedPermissions.orEmpty().contains("com.weartak.plugin.permission.BIND_PLUGIN"))
     }
 
     @Test fun launcherIconHasNativeRasterForEveryStandardDensity() {

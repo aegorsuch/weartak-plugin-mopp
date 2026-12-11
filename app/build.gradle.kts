@@ -37,6 +37,8 @@ android {
         }
         base.archivesName.set("MOPP-$baseVersionName-$versionCode")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["pluginBindPermission"] = "com.weartak.plugin.permission.BIND_PLUGIN"
+        buildConfigField("boolean", "DEV_BUILD", "false")
     }
 
     buildTypes {
@@ -45,6 +47,21 @@ android {
         }
         release {
             isMinifyEnabled = false
+        }
+        create("dev") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            isDebuggable = false
+            // Preserve source raster pixels instead of release PNG palette conversion.
+            isCrunchPngs = false
+            signingConfig = null
+            matchingFallbacks += "release"
+            manifestPlaceholders["pluginBindPermission"] = "com.weartak.wearos.dev.permission.BIND_PLUGIN"
+            buildConfigField("boolean", "DEV_BUILD", "true")
+            resValue("string", "app_name", "MOPP Dev")
+            resValue("string", "launcher_name", "WearTAK Plugin MOPP Dev")
+            resValue("string", "plugin_subtitle", "Protective posture (Dev)")
         }
     }
 
@@ -75,12 +92,25 @@ android {
     }
 }
 
+androidComponents {
+    if (System.getenv("CI_PIPELINE_IID") == null) {
+        val localDevVersionCode = checkNotNull(android.defaultConfig.versionCode) + 1
+        onVariants(selector().withBuildType("dev")) { variant ->
+            variant.outputs.forEach { output ->
+                output.versionCode.set(localDevVersionCode)
+            }
+        }
+    }
+}
+
 apply(from = rootProject.file("gradle/weartak-sideload-debug.gradle"))
 apply(from = rootProject.file("gradle/weartak-sideload-production.gradle"))
+apply(from = rootProject.file("gradle/weartak-dev-signing.gradle"))
 
 dependencies {
     debugImplementation(files("libs/weartak-plugin-sdk-debug.aar"))
     releaseImplementation(files("libs/weartak-plugin-sdk-release.aar"))
+    "devImplementation"(files("libs/weartak-plugin-sdk-release.aar"))
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
 
