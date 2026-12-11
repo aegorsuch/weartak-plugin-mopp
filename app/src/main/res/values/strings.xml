@@ -13,6 +13,7 @@
     <string name="error_conflict">WearTAK changed. Review the saved selection before choosing again.</string>
     <string name="error_invalid">WearTAK rejected this request. Reopen MOPP to refresh before trying again.</string>
     <string name="error_denied">WearTAK revoked access. Reconnect the plugin.</string>
+    <string name="error_not_ready">WearTAK may still be starting. Reopen MOPP to refresh, then try again.</string>
     <string name="error_persistence">WearTAK could not save. Reopen MOPP to refresh before choosing again.</string>
     <string name="error_transport">WearTAK did not confirm the operation. Reopen MOPP to refresh before trying again.</string>
     <string name="error_unconfirmed">The previous operation is unconfirmed. Reopen MOPP in WearTAK before changing the selection.</string>

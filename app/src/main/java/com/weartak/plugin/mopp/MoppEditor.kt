@@ -38,7 +38,7 @@ class HostTransportException(cause: Exception) : Exception(cause)
 
 enum class Availability { DISCONNECTED, UPDATE_WEARTAK, READY }
 enum class EditorMessage {
-    SAVED, RECONCILED, NOT_RECONCILED, CONFLICT, INVALID, DENIED,
+    SAVED, RECONCILED, NOT_RECONCILED, CONFLICT, INVALID, DENIED, NOT_READY,
     PERSISTENCE, TRANSPORT, UNCONFIRMED, PROTOCOL
 }
 
@@ -91,7 +91,11 @@ class MoppEditor(private val nextMutationId: () -> String = { UUID.randomUUID().
     }
 
     fun cancelDraft() = synchronized(lock) {
-        mutableState.value = mutableState.value.copy(draft = null, message = null)
+        val current = mutableState.value
+        mutableState.value = current.copy(
+            draft = null,
+            message = current.message.takeIf { it == EditorMessage.NOT_READY },
+        )
     }
 
     fun read() {
@@ -157,9 +161,14 @@ class MoppEditor(private val nextMutationId: () -> String = { UUID.randomUUID().
             if (generation != operation.generation) return
             val current = mutableState.value
             val authoritative = result.state
-            if (result.code == ResultCode.UNAUTHORIZED || result.code == ResultCode.INACTIVE_SESSION) {
+            if (result.code == ResultCode.UNAUTHORIZED) {
                 disconnect()
                 mutableState.value = mutableState.value.copy(message = EditorMessage.DENIED)
+                return
+            }
+            if (result.code == ResultCode.INACTIVE_SESSION) {
+                pending = null
+                mutableState.value = current.copy(saved = null, busy = false, needsRead = true, message = EditorMessage.NOT_READY)
                 return
             }
             if (result.accepted != (result.code == ResultCode.OK) ||
@@ -217,6 +226,7 @@ class MoppEditor(private val nextMutationId: () -> String = { UUID.randomUUID().
                         confirmed -> EditorMessage.RECONCILED
                         unresolved != null -> EditorMessage.NOT_RECONCILED
                         current.message == EditorMessage.CONFLICT -> EditorMessage.CONFLICT
+                        current.message == EditorMessage.NOT_READY -> EditorMessage.NOT_READY
                         else -> null
                     },
                 )
