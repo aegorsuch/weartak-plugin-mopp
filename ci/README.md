@@ -60,7 +60,7 @@ Same scheme as WearTAK (WEARTAK-239), in `app/build.gradle.kts`:
 - CI builds: versionCode = `base * 10000 + CI_PIPELINE_IID` (build fails at IID ≥ 10000),
   versionName = `<base>-p<IID>+<short sha>`, e.g. `5.9.0-p12+1a2b3c4d` (versionCode `5900012`). Every pipeline is
   therefore an in-place upgrade (MDMs such as Knox accept it).
-- Local builds: versionCode = base, versionName = base.
+- Local builds: versionCode = base for release/debug, base + 2 for Dev; versionName = base.
 
 ## Rolling GitHub release
 

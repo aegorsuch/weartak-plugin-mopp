@@ -94,7 +94,7 @@ android {
 
 androidComponents {
     if (System.getenv("CI_PIPELINE_IID") == null) {
-        val localDevVersionCode = checkNotNull(android.defaultConfig.versionCode) + 1
+        val localDevVersionCode = checkNotNull(android.defaultConfig.versionCode) + 2
         onVariants(selector().withBuildType("dev")) { variant ->
             variant.outputs.forEach { output ->
                 output.versionCode.set(localDevVersionCode)
