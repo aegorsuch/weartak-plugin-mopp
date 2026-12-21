@@ -22,7 +22,7 @@ class MoppDiscoveryTest {
         val context = RuntimeEnvironment.getApplication()
         val pluginName = if (BuildConfig.DEV_BUILD) "MOPP Dev" else "MOPP"
         assertEquals(pluginName, context.getString(R.string.app_name))
-        assertEquals(pluginName, context.applicationInfo.loadLabel(context.packageManager).toString())
+        assertEquals("WearTAK Plugin $pluginName", context.applicationInfo.loadLabel(context.packageManager).toString())
         assertEquals(R.mipmap.mopp_launcher, context.applicationInfo.icon)
         val services = context.packageManager.queryIntentServices(
             Intent("com.weartak.plugin.action.PLUGIN_SERVICE")
@@ -33,7 +33,7 @@ class MoppDiscoveryTest {
         assertEquals(1, services.size)
         val service = services.single().serviceInfo
         assertEquals(MoppPluginService::class.java.name, service.name)
-        assertEquals(pluginName, service.loadLabel(context.packageManager).toString())
+        assertEquals(pluginName, service.metaData.getString("com.weartak.plugin.DISPLAY_NAME"))
         assertTrue(service.exported)
         assertEquals(
             if (BuildConfig.DEV_BUILD) "com.weartak.wearos.dev.permission.BIND_PLUGIN"

@@ -38,10 +38,12 @@ plugin; the host retains storage and status projection.
 Do not install the production plugin against a host that lacks the matching
 typed capability.
 
-**Dev build 5.9.0-dev (591):** Older Dev hosts can install MOPP; PPE remains
+**Dev build 5.9.0-dev (592):** Android app picker now shows WearTAK Plugin MOPP Dev; WearTAK’s Plugins list retains MOPP Dev.
+The short name requires an updated WearTAK host when the plugin is disconnected.
+Older Dev hosts can install MOPP; PPE remains
 disabled until WearTAK supports the typed capability. Legacy initialization shows
-**Update WearTAK**. Version 591 enables updates from 590. See the
-[Dev prerelease](https://github.com/aegorsuch/weartak-plugin-mopp/releases/tag/dev-5.9.0-7c5d0df).
+**Update WearTAK**. Version 592 enables updates from 591. See
+[releases](https://github.com/aegorsuch/weartak-plugin-mopp/releases).
 Legacy-host message rendering has not been verified on a device.
 
 ## Point of Contacts

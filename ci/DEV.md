@@ -7,7 +7,7 @@ The `dev` build type is a separate, non-debuggable installation:
 | Package | `com.weartak.plugin.mopp.dev` |
 | Launcher name | `WearTAK Plugin MOPP Dev` |
 | Screen and plugin name | `MOPP Dev` |
-| Base version | `5.9.0-dev` (versionCode `590` locally) |
+| Base version | `5.9.0-dev` (versionCode `592` locally) |
 | Host | `com.weartak.wearos.dev` only |
 | Service permission | `com.weartak.wearos.dev.permission.BIND_PLUGIN` |
 | Signer SHA-256 | `a3ed63aa088d53fcd0b5e3f2dabeda4cf06775bbaa0b5d29e4d4a286a16d4830` |

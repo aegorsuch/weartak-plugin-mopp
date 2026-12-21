@@ -12,7 +12,7 @@
     <application
         android:allowBackup="false"
         android:icon="@mipmap/mopp_launcher"
-        android:label="@string/app_name"
+        android:label="@string/launcher_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Mopp">
         <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
@@ -30,6 +30,9 @@
                 <action android:name="com.weartak.plugin.action.PLUGIN_SERVICE" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <meta-data
+                android:name="com.weartak.plugin.DISPLAY_NAME"
+                android:value="@string/app_name" />
             <meta-data
                 android:name="com.weartak.plugin.MENU_SUBTITLE"
                 android:value="@string/plugin_subtitle" />
